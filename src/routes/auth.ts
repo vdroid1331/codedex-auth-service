@@ -1,6 +1,7 @@
 import { forgotPasswordSchema, loginSchema, OAUTH_PROVIDERS, type OAuthProvider, registerSchema, resetPasswordSchema, twoFactorCodeSchema, type TwoFactorChallenge, verifyEmailSchema, verifyTwoFactorSchema } from 'codedex-shared/contracts';
 import { ForbiddenError, NotFoundError, parseBody, UnauthorizedError } from 'codedex-shared/server';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 
 import { finishLogin, finishTwoFactorLogin, forgotPassword, login, register, resetPassword, verifyEmail } from '../accounts';
 import env from '../env';
@@ -12,6 +13,12 @@ import { ok, requireUser } from '../plugins';
 import { describeUser } from '../roles';
 import { endSession, endSessionOf, listSessions, type Login, REFRESH_SECONDS, refreshSession } from '../sessions';
 import { confirmTwoFactor, disableTwoFactor, prepareTwoFactor } from '../twoFactor';
+
+/** ?page= and ?limit= of a list */
+const pageSchema = z.object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20)
+});
 
 const REFRESH_COOKIE = 'codedex_refresh';
 const OAUTH_COOKIE = 'codedex_oauth';
@@ -96,8 +103,10 @@ export default async function authRoutes(fastify: FastifyInstance, { providers }
 
     fastify.get('/me', { preHandler: requireUser }, async request => ok(await describeUser(await currentUser(request))));
 
-    fastify.get('/sessions', { preHandler: requireUser }, async request =>
-        ok(await listSessions(request.user!.id, request.user!.sessionId)));
+    fastify.get('/sessions', { preHandler: requireUser }, async request => {
+        const { sessions, pagination } = await listSessions(request.user!.id, request.user!.sessionId, parseBody(pageSchema, request.query));
+        return { ...ok(sessions), pagination };
+    });
 
     fastify.delete<{ Params: { id: string } }>('/sessions/:id', { preHandler: requireUser }, async request => {
         const { id } = request.params;

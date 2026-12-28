@@ -1,6 +1,6 @@
 import type { LoginSession, SignedIn } from 'codedex-shared/contracts';
 import { ACCESS_TOKEN, revocationKeys, UnauthorizedError } from 'codedex-shared/server';
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 
 import { signAccessToken } from './accessTokens';
 import { hashToken, randomToken } from './crypto';
@@ -85,13 +85,27 @@ export async function endAllSessions(userId: Types.ObjectId | string) {
     await renewAccessTokens(userId);
 }
 
-export async function listSessions(userId: string, currentId: string): Promise<LoginSession[]> {
-    const sessions = await Sessions.find({ userId, revokedAt: null, expiresAt: { $gt: new Date() } }).sort({ lastUsedAt: -1 });
-    return sessions.map(session => ({
-        id: session.id,
-        userAgent: session.userAgent,
-        createdAt: session.createdAt.toISOString(),
-        lastUsedAt: session.lastUsedAt.toISOString(),
-        current: session.id === currentId
-    }));
+/** One page, starting at 1. The current session is always the first, then the ones used last. */
+export async function listSessions(userId: string, currentId: string, { page, limit }: { page: number, limit: number }) {
+    const filter = { userId: new Types.ObjectId(userId), revokedAt: null, expiresAt: { $gt: new Date() } };
+    const [sessions, total] = await Promise.all([
+        Sessions.aggregate<{ _id: Types.ObjectId, userAgent: string, createdAt: Date, lastUsedAt: Date }>([
+            { $match: filter },
+            { $addFields: { isCurrent: { $eq: ['$_id', new Types.ObjectId(currentId)] } } },
+            { $sort: { isCurrent: -1, lastUsedAt: -1, _id: -1 } },
+            { $skip: (page - 1) * limit },
+            { $limit: limit }
+        ]),
+        Sessions.countDocuments(filter)
+    ]);
+    return {
+        sessions: sessions.map(({ _id, userAgent, createdAt, lastUsedAt }): LoginSession => ({
+            id: String(_id),
+            userAgent,
+            createdAt: createdAt.toISOString(),
+            lastUsedAt: lastUsedAt.toISOString(),
+            current: String(_id) === currentId
+        })),
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
+    };
 }
