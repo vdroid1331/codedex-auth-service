@@ -1,0 +1,44 @@
+{
+  "name": "codedex-auth-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Accounts, logins, roles and permissions of CodeDex",
+  "author": "Vinayak Gupta",
+  "license": "ISC",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc && concurrently --kill-others \"tsc -w --preserveWatchOutput\" \"node --watch dist/index.js\"",
+    "start": "tsc && node dist/index.js",
+    "cli": "node dist/cli.js",
+    "lint": "eslint .",
+    "test": "tsc && LOG_LEVEL=silent node --test \"dist/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/cors": "^11.4.3",
+    "@node-rs/argon2": "^2.2.2",
+    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.2.0/codedex-shared-1.2.0.tgz",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.10",
+    "fastify-plugin": "^6.0.1",
+    "ioredis": "^6.2.0",
+    "jose": "^6.3.1",
+    "mongoose": "^9.13.7",
+    "nodemailer": "^11.4.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "concurrently": "^10.1.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0"
+  }
+}

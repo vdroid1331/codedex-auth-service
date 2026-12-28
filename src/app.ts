@@ -1,0 +1,27 @@
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import { toRequestId } from 'codedex-shared/server';
+import Fastify from 'fastify';
+
+import { publicKeys } from './accessTokens';
+import env from './env';
+import { providers as configuredProviders } from './oauth';
+import plugins from './plugins';
+import authRoutes from './routes/auth';
+import userRoutes from './routes/users';
+
+export default async function createApp({ providers = configuredProviders } = {}) {
+    const fastify = Fastify({ trustProxy: env.TRUST_PROXY, genReqId: request => toRequestId(request.headers['x-request-id']) });
+    await fastify.register(plugins);
+    // Only for development, where the app has another port. Behind the gateway, everything has one address
+    await fastify.register(cors, { origin: new URL(env.APP_URL).origin, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'] });
+    await fastify.register(cookie);
+
+    fastify.get('/.well-known/jwks.json', async (_request, reply) => {
+        reply.header('cache-control', 'public, max-age=300');
+        return publicKeys();
+    });
+    await fastify.register(authRoutes, { prefix: '/api/v1/auth', providers });
+    await fastify.register(userRoutes, { prefix: '/api/v1/users' });
+    return fastify;
+}

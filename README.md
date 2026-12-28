@@ -1,0 +1,61 @@
+# CodeDex auth service
+
+Accounts, logins, roles and permissions (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+
+## Run it
+
+You need Node.js 24, MongoDB and Redis.
+
+    npm install
+    cp .env.example .env
+    npm start
+
+Fill in `AUTH_SECRET` in `.env` first. Without `SMTP_URL`, emails are written to the log, except in production. Any SMTP server works. In codedex-infra, Mailpit catches all emails.
+
+`npm run lint` checks the code. `npm test` skips the tests of the API unless it gets databases **that it may empty**:
+
+    TEST_DB_URL=mongodb://127.0.0.1:27017/codedex_auth_test TEST_REDIS_PORT=6379 npm test
+
+## How logging in works
+
+- **Access token:** a JWT signed with Ed25519, for 15 minutes. The browser keeps it in memory. Other services check it with the public key from `/.well-known/jwks.json`, so they don't have to ask this service.
+- **Refresh token:** 256 random bits in an `HttpOnly` cookie, for 30 days. Only its hash is stored. Each one works once, and using an old one again ends the whole session, because it was probably stolen. For 10 seconds that is allowed, in case a page is reloaded at a bad moment.
+- **Taking tokens back:** after a new role, a new password, a suspension or logging out, a key in Redis makes other services refuse access tokens from before.
+- **Passwords** are hashed with Argon2id. **Two-factor login** uses codes from an authenticator app (TOTP) or recovery codes. Each code works once.
+- **Email addresses:** an account is only made once the link in the email was opened. Answers are the same whether or not an address has an account.
+- **Limits** per address and per account stop guessing.
+
+## Endpoints
+
+All below `/api/v1/auth`:
+
+| Route | What it does |
+|---|---|
+| `POST /register`, `/verify-email` | Sends a link, then makes the account |
+| `POST /login`, `/2fa/verify` | Logs in. With two-factor login, `/login` answers with a challenge for `/2fa/verify` |
+| `POST /refresh`, `/logout` | Use the cookie |
+| `POST /password/forgot`, `/password/reset` | Sends a link, then changes the password and logs out all devices |
+| `GET /oauth`, `/oauth/:provider`, `/oauth/:provider/callback` | Login with Google or GitHub |
+| `POST /2fa/enable`, `/2fa/confirm`, `/2fa/disable` | Two-factor login |
+| `GET /me`, `GET /sessions`, `DELETE /sessions/:id` | The user, and the devices they are logged in on |
+
+`PUT /api/v1/users/:id/roles` and `PUT /api/v1/users/:id/status` change a user, and are recorded in `auditlogs`. Nobody can change themselves, or someone who may do more than they.
+
+## Roles
+
+Code checks permissions, never roles. Roles are lists of permissions in the `roles` collection, which starts with those in `src/roles.ts`: `user`, `setter`, `moderator`, `admin` and `super-admin`. The last three only work with two-factor login.
+
+The first admin is made on the command line:
+
+    npm run cli -- roles me@example.com super-admin
+
+With Docker Compose: `docker compose exec auth node dist/cli.js roles me@example.com super-admin`
+
+## Login with Google or GitHub
+
+Optional and free. Without credentials in `.env`, their buttons are not shown.
+
+- **GitHub:** Settings → Developer settings → OAuth Apps. The callback is `<AUTH_URL>/api/v1/auth/oauth/github/callback`.
+- **Google:** Cloud Console → Google Auth Platform → Clients → Web application. The redirect URI is `<AUTH_URL>/api/v1/auth/oauth/google/callback`.
+
+An existing account is used if the provider has verified the same email address.
