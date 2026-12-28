@@ -201,6 +201,20 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
         assert.strictEqual((await call('GET', '/me', { token })).status, 200);
     });
 
+    await t.test('sessions come in pages, the current one first', async () => {
+        const email = await signUp('ann');
+        const { accessToken: token } = (await logIn(email)).data;
+        for(let i = 0; i < 4; i++) await startSession(await Users.findOne({ email }).orFail(), `device ${i}`);
+        const pages = [];
+        for(const page of [1, 2, 3, 4]) pages.push(await call('GET', `/sessions?page=${page}&limit=2`, { token }));
+        assert.deepStrictEqual(pages.map(({ data }) => data.length), [2, 2, 1, 0]);
+        assert.deepStrictEqual(pages[0].body.pagination, { page: 1, limit: 2, total: 5, totalPages: 3 });
+        const sessions = pages.flatMap(({ data }) => data);
+        assert.strictEqual(new Set(sessions.map(({ id }) => id)).size, 5);
+        assert.deepStrictEqual(sessions.map(({ current }) => current), [true, false, false, false, false]);
+        for(const query of ['page=0', 'page=x', 'limit=101']) assert.strictEqual((await call('GET', `/sessions?${query}`, { token })).status, 400);
+    });
+
     await t.test('two-factor login needs a code, and every code works once', async () => {
         const email = await signUp('ann');
         const { data } = await logIn(email);

@@ -37,7 +37,7 @@ All below `/api/v1/auth`:
 | `POST /password/forgot`, `/password/reset` | Sends a link, then changes the password and logs out all devices |
 | `GET /oauth`, `/oauth/:provider`, `/oauth/:provider/callback` | Login with Google or GitHub |
 | `POST /2fa/enable`, `/2fa/confirm`, `/2fa/disable` | Two-factor login |
-| `GET /me`, `GET /sessions`, `DELETE /sessions/:id` | The user, and the devices they are logged in on |
+| `GET /me`, `GET /sessions`, `DELETE /sessions/:id` | The user, and the devices they are logged in on. The list takes `page` and `limit` |
 
 `GET /api/v1/users/by-name/:username` is for everyone, and shows the id, the username and when the account was made.
 
