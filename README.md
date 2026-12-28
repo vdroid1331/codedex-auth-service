@@ -39,6 +39,8 @@ All below `/api/v1/auth`:
 | `POST /2fa/enable`, `/2fa/confirm`, `/2fa/disable` | Two-factor login |
 | `GET /me`, `GET /sessions`, `DELETE /sessions/:id` | The user, and the devices they are logged in on |
 
+`GET /api/v1/users/by-name/:username` is for everyone, and shows the id, the username and when the account was made.
+
 `PUT /api/v1/users/:id/roles` and `PUT /api/v1/users/:id/status` change a user, and are recorded in `auditlogs`. Nobody can change themselves, or someone who may do more than they.
 
 ## Roles
