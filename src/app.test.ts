@@ -322,6 +322,15 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
             [['user.roles', ['user'], ['user', 'setter']], ['user.status', 'active', 'suspended']]);
     });
 
+    await t.test('everyone can look up a username, but sees little', async () => {
+        const email = await signUp('ann');
+        const { status, data } = await call('GET', '/api/v1/users/by-name/ANN');
+        assert.deepStrictEqual([status, data.username, Object.keys(data).sort()], [200, 'ann', ['createdAt', 'id', 'username']]);
+        assert.strictEqual((await call('GET', '/api/v1/users/by-name/nobody')).status, 404);
+        await Users.updateOne({ email }, { status: 'suspended' });
+        assert.strictEqual((await call('GET', '/api/v1/users/by-name/ann')).status, 404);
+    });
+
     await t.test('publishes only the public key', async () => {
         const { body } = await call('GET', '/.well-known/jwks.json');
         assert.strictEqual(body.keys[0].kid, (await signingKey()).kid);

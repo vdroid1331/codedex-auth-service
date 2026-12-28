@@ -1,4 +1,4 @@
-import { assignRolesSchema, setStatusSchema } from 'codedex-shared/contracts';
+import { assignRolesSchema, type PublicUser, setStatusSchema } from 'codedex-shared/contracts';
 import { checkPermissions, ForbiddenError, NotFoundError, parseBody } from 'codedex-shared/server';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -22,12 +22,18 @@ async function findTarget(request: FastifyRequest<Params>) {
 }
 
 export default async function userRoutes(fastify: FastifyInstance) {
-    fastify.addHook('preHandler', requireUser);
+    /** What everyone can see of a user. Suspended users look as if they didn't exist. */
+    fastify.get<{ Params: { username: string } }>('/by-name/:username', async request => {
+        const { username } = request.params;
+        const user = await Users.findOne({ usernameKey: username.toLowerCase(), status: 'active' });
+        if(!user) throw new NotFoundError('User', username);
+        return ok({ id: user.id, username: user.username, createdAt: user.createdAt.toISOString() } satisfies PublicUser);
+    });
 
     const record = (request: FastifyRequest<Params>, action: string, before: unknown, after: unknown) =>
         AuditLogs.create({ actorId: request.user!.id, action, target: `user:${request.params.id}`, before, after, ip: request.ip });
 
-    fastify.put<Params>('/:id/roles', async request => {
+    fastify.put<Params>('/:id/roles', { preHandler: requireUser }, async request => {
         checkPermissions(request.user!, 'role:assign');
         const roles = [...new Set(parseBody(assignRolesSchema, request.body).roles)];
         const target = await findTarget(request);
@@ -38,7 +44,7 @@ export default async function userRoutes(fastify: FastifyInstance) {
         return ok({ id: target.id, roles });
     });
 
-    fastify.put<Params>('/:id/status', async request => {
+    fastify.put<Params>('/:id/status', { preHandler: requireUser }, async request => {
         checkPermissions(request.user!, 'user:suspend');
         const { status } = parseBody(setStatusSchema, request.body);
         const target = await findTarget(request);
