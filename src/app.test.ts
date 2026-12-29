@@ -6,14 +6,15 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { after, before, beforeEach } from 'node:test';
 
-import { DEFAULT_SETTINGS, ROLES } from 'codedex-shared/contracts';
+import { DEFAULT_NOTIFICATION_SETTINGS, DEFAULT_SETTINGS, NOTIFICATION_CHANNEL, ROLES } from 'codedex-shared/contracts';
 import { serviceTokenHeader, SETTINGS_KEY } from 'codedex-shared/server';
 import mongoose from 'mongoose';
 
 import { signingKey } from './accessTokens';
 import createApp from './app';
 import { mail } from './mail';
-import { AuditLogs, RefreshTokens, Roles, Users } from './models';
+import { AuditLogs, Notifications, RefreshTokens, Roles, Users } from './models';
+import { deliver } from './notifications';
 import redis from './redis';
 import { addMissingRoles, DEFAULT_ROLES } from './roles';
 import { startSession } from './sessions';
@@ -446,6 +447,89 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
         assert.strictEqual((await call('GET', '/api/v1/users/by-name/nobody')).status, 404);
         await Users.updateOne({ email }, { status: 'suspended' });
         assert.strictEqual((await call('GET', '/api/v1/users/by-name/ann')).status, 404);
+    });
+
+    const POST = 'a'.repeat(24);
+    const comment = (by: string, postId = POST) => ({ kind: 'comment' as const, postId, title: 'Hello', by });
+    async function member(name: string) {
+        const { data } = await logIn(await signUp(name));
+        return { id: data.user.id as string, token: data.accessToken as string };
+    }
+
+    await t.test('a notification arrives once, live and in the list of its user', async () => {
+        const [ann, bob] = [await member('ann'), await member('bob')];
+        const subscriber = redis.duplicate();
+        const live: any[] = [];
+        await subscriber.subscribe(NOTIFICATION_CHANNEL);
+        subscriber.on('message', (_channel, message) => live.push(JSON.parse(message)));
+
+        const job = { key: 'k1', userIds: [ann.id, 'not-an-id', POST], content: comment('bob') };
+        await deliver(job);
+        await deliver(job); // as after a crash
+        await deliver({ ...job, key: 'k2', content: comment('cat') });
+        const { data, body } = await call('GET', '/api/v1/notifications?limit=1', { token: ann.token });
+        assert.deepStrictEqual([data[0].content.by, data[0].isRead, body.pagination], ['cat', false, { page: 1, limit: 1, total: 2, totalPages: 2 }]);
+        await subscriber.ping(); // everything from before has arrived
+        assert.deepStrictEqual(live.map(({ userId, notification }) => [userId, notification.content.by]), [[ann.id, 'bob'], [ann.id, 'cat']]);
+        await subscriber.quit();
+
+        const count = async () => (await call('GET', '/api/v1/notifications/unread-count', { token: ann.token })).data.count;
+        assert.strictEqual(await count(), 2);
+        const read = (token: string, id: string) => call('PUT', `/api/v1/notifications/${id}/read`, { token });
+        assert.deepStrictEqual([(await read(bob.token, data[0].id)).status, (await read(ann.token, 'x')).status], [404, 404]);
+        assert.strictEqual((await read(ann.token, data[0].id)).status, 200);
+        assert.strictEqual(await count(), 1);
+        assert.deepStrictEqual((await call('GET', '/api/v1/notifications?unread=true', { token: ann.token })).data.map((item: any) => item.content.by), ['bob']);
+        await call('PUT', '/api/v1/notifications/read', { token: ann.token });
+        assert.strictEqual(await count(), 0);
+        assert.strictEqual((await call('GET', '/api/v1/notifications', { token: bob.token })).data.length, 0);
+        assert.strictEqual((await call('GET', '/api/v1/notifications')).status, 401);
+    });
+
+    await t.test('users choose what they are told, and by email', async () => {
+        const ann = await member('ann');
+        const url = '/api/v1/notifications/settings';
+        assert.deepStrictEqual((await call('GET', url, { token: ann.token })).data, DEFAULT_NOTIFICATION_SETTINGS);
+        const settings = { ...DEFAULT_NOTIFICATION_SETTINGS, discussions: { app: false, email: true }, ratings: { app: false, email: false } };
+        assert.strictEqual((await call('PUT', url, { token: ann.token, body: settings })).status, 200);
+        assert.deepStrictEqual((await call('GET', url, { token: ann.token })).data, settings);
+        assert.strictEqual((await call('PUT', url, { token: ann.token, body: { ...settings, moderation: { app: false, email: false } } })).status, 400);
+
+        sent.length = 0;
+        const tell = (key: string, content: any) => deliver({ key, userIds: [ann.id], content });
+        await tell('1', comment('bob'));
+        await tell('2', comment('cat')); // about the same post
+        await tell('3', comment('dan', 'b'.repeat(24)));
+        await tell('4', { kind: 'rating', contestId: POST, title: 'Weekly', rank: 1, before: 1500, after: 1510 });
+        assert.deepStrictEqual(sent.map(({ to, token }) => [to, token]), [['ann@example.com', 'bob commented on “Hello”'], ['ann@example.com', 'dan commented on “Hello”']]);
+        assert.strictEqual((await call('GET', '/api/v1/notifications', { token: ann.token })).data.length, 0);
+
+        // Neither too late, nor to someone who can't log in
+        const soon = (startsAt: number) => ({ kind: 'contest-soon' as const, contestId: POST, title: 'Weekly', startsAt: new Date(startsAt).toISOString() });
+        await tell('5', soon(Date.now() - 1000));
+        assert.strictEqual(await Notifications.countDocuments({ key: '5' }), 0);
+        await tell('6', soon(Date.now() + 60000));
+        assert.strictEqual(await Notifications.countDocuments({ key: '6' }), 1);
+        await Users.updateOne({ _id: ann.id }, { status: 'suspended' });
+        await tell('7', comment('eve', 'c'.repeat(24)));
+        assert.strictEqual(await Notifications.countDocuments({ key: '7' }), 0);
+    });
+
+    await t.test('an email that fails is tried again, without telling others twice', async () => {
+        const [ann, bob] = [await member('ann'), await member('bob')];
+        await Users.updateMany({}, { notifications: { discussions: { app: true, email: true } } });
+        sent.length = 0;
+        const send = mail.notification;
+        mail.notification = async (to, text, path) => {
+            if(to === 'ann@example.com') throw new Error('no mail server');
+            return send(to, text, path);
+        };
+        const job = { key: 'k', userIds: [ann.id, bob.id], content: comment('cat') };
+        await assert.rejects(deliver(job), /1 of 2 emails/);
+        mail.notification = send;
+        await deliver(job);
+        assert.deepStrictEqual(sent.map(({ to }) => to), ['bob@example.com', 'ann@example.com']);
+        assert.strictEqual(await Notifications.countDocuments({ key: 'k' }), 2);
     });
 
     await t.test('publishes only the public key', async () => {

@@ -35,5 +35,9 @@ export const mail = {
     passwordChanged: (to: string) => send(to, 'Your password was changed', [
         'The password of your CodeDex account was just changed, and all devices were logged out.', '',
         `If this was not you, choose a new one: ${env.APP_URL}/forgot-password`
+    ]),
+    notification: (to: string, text: string, path: string) => send(to, text.length > 100 ? `${text.slice(0, 100)}…` : text, [
+        text, '', `${env.APP_URL}${path}`, '',
+        `You get this because you asked for emails. To change that: ${env.APP_URL}/settings#notifications`
     ])
 };

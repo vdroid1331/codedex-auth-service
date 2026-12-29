@@ -25,7 +25,9 @@ const userSchema = new Schema({
             /** Hashes. Each is removed when it is used */
             recoveryCodes: [String]
         }, { _id: false })
-    }
+    },
+    /** Only what the user has changed: see settingsOf in notifications.ts */
+    notifications: Schema.Types.Mixed
 }, { timestamps: true });
 
 export type User = HydratedDocument<InferSchemaType<typeof userSchema>>;
@@ -95,6 +97,22 @@ const auditLogSchema = new Schema({
 auditLogSchema.index({ actorId: 1, at: -1 });
 auditLogSchema.index({ target: 1, at: -1 });
 export const AuditLogs = model('AuditLog', auditLogSchema);
+
+const NOTIFICATION_DAYS = 90;
+const notificationSchema = new Schema({
+    userId: { type: Schema.Types.ObjectId, required: true },
+    /** Of the event, so that a job that runs again tells nobody twice */
+    key: { type: String, required: true },
+    content: { type: Schema.Types.Mixed, required: true },
+    /** False for users who only want an email */
+    isShown: { type: Boolean, required: true },
+    email: { type: String, enum: ['none', 'waiting', 'sent', 'skipped'], required: true },
+    readAt: { type: Date, default: null },
+    createdAt: { type: Date, required: true, expires: NOTIFICATION_DAYS * 24 * 3600 }
+});
+notificationSchema.index({ userId: 1, key: 1 }, { unique: true });
+notificationSchema.index({ userId: 1, isShown: 1, readAt: 1, _id: -1 });
+export const Notifications = model('Notification', notificationSchema);
 
 /** One document. Only what an admin has changed: the rest has defaults. */
 const settingsSchema = new Schema({ _id: { type: String, required: true }, values: { type: Schema.Types.Mixed, default: {} } }, { timestamps: true });
