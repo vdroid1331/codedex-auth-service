@@ -10,7 +10,7 @@ You need Node.js 24, MongoDB and Redis.
     cp .env.example .env
     npm start
 
-Fill in `AUTH_SECRET` in `.env` first. Without `SMTP_URL`, emails are written to the log, except in production. Any SMTP server works. In codedex-infra, Mailpit catches all emails.
+Fill in `AUTH_SECRET` and `INTERNAL_API_KEY` in `.env` first. The second is the same in all services. Without `SMTP_URL`, emails are written to the log, except in production. Any SMTP server works. In codedex-infra, Mailpit catches all emails.
 
 `npm run lint` checks the code. `npm test` skips the tests of the API unless it gets databases **that it may empty**:
 
@@ -41,7 +41,21 @@ All below `/api/v1/auth`:
 
 `GET /api/v1/users/by-name/:username` is for everyone, and shows the id, the username and when the account was made.
 
-`PUT /api/v1/users/:id/roles` and `PUT /api/v1/users/:id/status` change a user, and are recorded in `auditlogs`. Nobody can change themselves, or someone who may do more than they.
+### For the admin panel
+
+| Route | Permission | What it does |
+|---|---|---|
+| `GET /api/v1/admin/users`, `/users/:id` | `user:suspend` | Searches users, or shows one |
+| `PUT /api/v1/users/:id/status` | `user:suspend` | Suspends a user with a reason, and optionally until a date, or ends that |
+| `DELETE /api/v1/users/:id/sessions` | `user:suspend` | Logs a user out everywhere |
+| `PUT /api/v1/users/:id/roles` | `role:assign` | Changes roles |
+| `GET /api/v1/admin/audit-logs`, `/audit-logs/export` | `audit:read` | The audit log, in pages or as CSV |
+| `PUT /api/v1/admin/settings` | `settings:manage` | Announcement, maintenance, and whether people can sign up, submit and run code |
+| `PUT /api/v1/admin/languages` | `queue:manage` | Turns languages on and off |
+
+Nobody can change themselves, or someone who may do more than they. `GET /api/v1/settings` is for everyone. The other services read the settings from Redis.
+
+**Audit log:** every change is written to it before it happens, with who, what, before and after. If that fails, nothing is changed. Other services send their entries to `POST /internal/audit-logs`, which the gateway doesn't expose. No route changes or deletes entries.
 
 ## Roles
 

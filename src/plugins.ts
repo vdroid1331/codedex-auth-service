@@ -3,6 +3,7 @@ import { type AuthUser, checkHealth, toErrorResponse, withRequestId } from 'code
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import fastifyPlugin from 'fastify-plugin';
 import mongoose from 'mongoose';
+import { z } from 'zod';
 
 import { authenticate } from './accessTokens';
 import logger from './logger';
@@ -13,6 +14,12 @@ declare module 'fastify' {
 }
 
 export const ok = (data: unknown, message = 'Done') => ({ success: true, message, error: {}, data });
+
+/** ?page= and ?limit= of a list */
+export const pageSchema = z.object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20)
+});
 
 export async function requireUser(request: FastifyRequest) {
     request.user = await authenticate(request.headers.authorization);

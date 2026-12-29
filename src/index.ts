@@ -5,10 +5,12 @@ import createApp from './app';
 import env from './env';
 import logger from './logger';
 import { addMissingRoles } from './roles';
+import { shareSettings } from './settings';
 
 async function start() {
     await mongoose.connect(env.ATLAS_DB_URL);
     await addMissingRoles();
+    await shareSettings();
     await signingKey(); // or fail now, if it can't be decrypted
     const app = await createApp();
     // Every interface: in a container, localhost can't be reached from outside

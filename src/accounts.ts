@@ -1,17 +1,17 @@
 import type { TwoFactorChallenge } from 'codedex-shared/contracts';
-import { BadRequestError, ConflictError, ForbiddenError, UnauthorizedError } from 'codedex-shared/server';
+import { BadRequestError, checkOpen, ConflictError, ForbiddenError, UnauthorizedError } from 'codedex-shared/server';
 
 import { hashPassword, isPassword } from './crypto';
 import { countAttempt, forgetAttempts } from './limits';
 import logger from './logger';
 import { mail } from './mail';
-import { duplicateField, OneTimeTokens, type User, Users } from './models';
+import { duplicateField, isSuspended, OneTimeTokens, type User, Users } from './models';
 import { createOneTimeToken, readOneTimeToken, useOneTimeToken } from './oneTimeTokens';
 import { endAllSessions, type Login, startSession } from './sessions';
+import { currentSettings } from './settings';
 import { checkTwoFactorCode } from './twoFactor';
 
 const BAD_LINK = 'This link has expired or was already used';
-const SUSPENDED = 'This account is suspended';
 const USERNAME_TAKEN = 'This username is taken. Please choose another one.';
 
 /**
@@ -19,6 +19,7 @@ const USERNAME_TAKEN = 'This username is taken. Please choose another one.';
  * an unverified address, and the answer is the same whether or not the address has an account.
  */
 export async function register({ email, username, password }: { email: string, username: string, password: string }) {
+    checkOpen(await currentSettings(), 'registration');
     await countAttempt('email-address', email);
     // Usernames are public anyway
     if(await Users.exists({ usernameKey: username.toLowerCase() })) throw new ConflictError(USERNAME_TAKEN);
@@ -61,9 +62,18 @@ export async function login({ email, password, ip, userAgent }: { email: string,
     return finishLogin(user, userAgent);
 }
 
+function refuseSuspended(user: User) {
+    if(!isSuspended(user)) return;
+    const { reason, until } = user.suspension ?? {};
+    throw new ForbiddenError([
+        `This account is suspended${until ? ` until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}.`,
+        reason && `Reason: ${reason}`
+    ].filter(Boolean).join(' '));
+}
+
 /** After the password, or after Google or GitHub. Users with two-factor login get a challenge first. */
 export async function finishLogin(user: User, userAgent: string): Promise<Login | TwoFactorChallenge> {
-    if(user.status !== 'active') throw new ForbiddenError(SUSPENDED);
+    refuseSuspended(user);
     if(user.twoFactor?.enabled) return { challenge: await createOneTimeToken('two-factor', { userId: user._id }) };
     return startSession(user, userAgent);
 }
@@ -72,7 +82,7 @@ export async function finishTwoFactorLogin({ challenge, code, userAgent }: { cha
     const pending = await readOneTimeToken('two-factor', challenge);
     const user = pending?.userId && await Users.findById(pending.userId);
     if(!user) throw new UnauthorizedError('This took too long. Please log in again.');
-    if(user.status !== 'active') throw new ForbiddenError(SUSPENDED);
+    refuseSuspended(user);
     await checkTwoFactorCode(user, code);
     if(!await useOneTimeToken('two-factor', challenge)) throw new UnauthorizedError('Please log in again');
     return startSession(user, userAgent);

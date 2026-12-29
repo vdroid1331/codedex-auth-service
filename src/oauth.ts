@@ -1,13 +1,14 @@
 import { createHash, randomInt } from 'node:crypto';
 
 import { type OAuthProvider, registerSchema } from 'codedex-shared/contracts';
-import { UnauthorizedError } from 'codedex-shared/server';
+import { checkOpen, UnauthorizedError } from 'codedex-shared/server';
 
 import { createUser } from './accounts';
 import { randomToken } from './crypto';
 import env from './env';
 import { duplicateField, OAuthAccounts, type User, Users } from './models';
 import redis from './redis';
+import { currentSettings } from './settings';
 
 export const STATE_SECONDS = 10 * 60;
 
@@ -128,6 +129,7 @@ async function findOrCreateUser(provider: OAuthProvider, { id: providerId, name,
 }
 
 async function createWithFreeName(email: string, name: string): Promise<User> {
+    checkOpen(await currentSettings(), 'registration');
     const letters = name.normalize('NFKD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 14);
     const base = letters.length >= 3 ? letters : `coder${letters}`;
     for(let attempt = 0; attempt < 10; attempt++) {

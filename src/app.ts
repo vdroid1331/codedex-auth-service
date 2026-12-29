@@ -6,9 +6,12 @@ import Fastify from 'fastify';
 import { publicKeys } from './accessTokens';
 import env from './env';
 import { providers as configuredProviders } from './oauth';
-import plugins from './plugins';
+import plugins, { ok } from './plugins';
+import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
+import internalRoutes from './routes/internal';
 import userRoutes from './routes/users';
+import { currentSettings } from './settings';
 
 export default async function createApp({ providers = configuredProviders } = {}) {
     const fastify = Fastify({ trustProxy: env.TRUST_PROXY, genReqId: request => toRequestId(request.headers['x-request-id']) });
@@ -23,5 +26,9 @@ export default async function createApp({ providers = configuredProviders } = {}
     });
     await fastify.register(authRoutes, { prefix: '/api/v1/auth', providers });
     await fastify.register(userRoutes, { prefix: '/api/v1/users' });
+    await fastify.register(adminRoutes, { prefix: '/api/v1/admin' });
+    await fastify.register(internalRoutes, { prefix: '/internal' });
+    /** For every visitor: announcements, and what is turned off. */
+    fastify.get('/api/v1/settings', async () => ok(await currentSettings()));
     return fastify;
 }

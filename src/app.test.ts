@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { after, before, beforeEach } from 'node:test';
 
-import { ROLES } from 'codedex-shared/contracts';
+import { DEFAULT_SETTINGS, ROLES } from 'codedex-shared/contracts';
+import { serviceTokenHeader, SETTINGS_KEY } from 'codedex-shared/server';
 import mongoose from 'mongoose';
 
 import { signingKey } from './accessTokens';
@@ -306,6 +307,20 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
                 const { status } = await call('PUT', `/api/v1/users/${_id}/${path}`, { token, body });
                 assert.strictEqual(status, allowed ? 200 : 403, `${role}: ${path}`);
             }
+            const { announcement, maintenance, registration, submissions, runs, languages } = DEFAULT_SETTINGS;
+            const others = [
+                ['DELETE', `/api/v1/users/${_id}/sessions`, undefined, 'user:suspend'],
+                ['GET', '/api/v1/admin/users', undefined, 'user:suspend'],
+                ['GET', `/api/v1/admin/users/${_id}`, undefined, 'user:suspend'],
+                ['GET', '/api/v1/admin/audit-logs', undefined, 'audit:read'],
+                ['GET', '/api/v1/admin/audit-logs/export', undefined, 'audit:read'],
+                ['PUT', '/api/v1/admin/settings', { announcement, maintenance, registration, submissions, runs }, 'settings:manage'],
+                ['PUT', '/api/v1/admin/languages', { languages }, 'queue:manage']
+            ] as const;
+            for(const [method, path, body, permission] of others) {
+                assert.strictEqual((await call(method, path, { token, body })).status, permissions.includes(permission) ? 200 : 403, `${role}: ${method} ${path}`);
+                assert.strictEqual((await call(method, path, { body })).status, 401, `guest: ${method} ${path}`);
+            }
         }
         for(const path of ['roles', 'status']) assert.strictEqual((await call('PUT', `/api/v1/users/${_id}/${path}`, { body: {} })).status, 401);
     });
@@ -333,7 +348,85 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
 
         const logs = await AuditLogs.find().sort({ at: 1 }).lean();
         assert.deepStrictEqual(logs.map(({ action, before, after }) => [action, before, after]),
-            [['user.roles', ['user'], ['user', 'setter']], ['user.status', 'active', 'suspended']]);
+            [['user.roles', ['user'], ['user', 'setter']], ['user.suspend', { status: 'active' }, { status: 'suspended', reason: '' }]]);
+    });
+
+    await t.test('a suspension tells its reason and ends by itself', async () => {
+        const boss = await logInWithCode(await signUp('boss', ['super-admin']));
+        const email = await signUp('ann');
+        const { id } = await Users.findOne({ email }).orFail();
+        const suspend = (until: string) => call('PUT', `/api/v1/users/${id}/status`, { token: boss.token, body: { status: 'suspended', reason: 'Spam', until } });
+        assert.strictEqual((await suspend(new Date(0).toISOString())).status, 400);
+        assert.strictEqual((await suspend('2999-01-02T03:04:00Z')).status, 200);
+        assert.strictEqual((await logIn(email)).body.message, 'This account is suspended until 2999-01-02 03:04 UTC. Reason: Spam');
+        const list = (query: string) => call('GET', `/api/v1/admin/users?${query}`, { token: boss.token });
+        assert.deepStrictEqual((await list('status=suspended')).data[0].suspension, { reason: 'Spam', until: '2999-01-02T03:04:00.000Z' });
+
+        await Users.updateOne({ _id: id }, { 'suspension.until': new Date(Date.now() - 1000) });
+        assert.strictEqual((await logIn(email)).status, 200);
+        assert.strictEqual((await list('status=suspended')).data.length, 0);
+        assert.strictEqual((await list('status=active&search=ANN')).data[0].suspension, undefined);
+    });
+
+    await t.test('users come in pages, and can be searched', async () => {
+        const boss = await logInWithCode(await signUp('boss', ['super-admin']));
+        for(let i = 0; i < 4; i++) await signUp(`user${i}`);
+        const list = (query: string) => call('GET', `/api/v1/admin/users?${query}`, { token: boss.token });
+        const pages = await Promise.all([1, 2, 3].map(page => list(`limit=2&page=${page}`)));
+        assert.deepStrictEqual(pages.flatMap(({ data }) => data.map((user: { username: string }) => user.username)), ['user3', 'user2', 'user1', 'user0', 'boss']);
+        assert.deepStrictEqual(pages[0].body.pagination, { page: 1, limit: 2, total: 5, totalPages: 3 });
+        assert.strictEqual((await list('search=user')).body.pagination.total, 4);
+        assert.strictEqual((await list('search=.*')).body.pagination.total, 0);
+        assert.strictEqual((await list('role=super-admin')).data[0].username, 'boss');
+        assert.ok(!JSON.stringify(pages[0].body).includes('passwordHash'));
+    });
+
+    await t.test('settings are shared, recorded, and can close registration', async () => {
+        const boss = await logInWithCode(await signUp('boss', ['super-admin']));
+        const { languages, ...rest } = DEFAULT_SETTINGS;
+        const save = (changes: object) => call('PUT', '/api/v1/admin/settings', { token: boss.token, body: { ...rest, ...changes } });
+        await call('PUT', '/api/v1/admin/languages', { token: boss.token, body: { languages: ['CPP'] } });
+        assert.deepStrictEqual((await save({ registration: false })).data, { ...DEFAULT_SETTINGS, languages: ['CPP'], registration: false });
+        assert.deepStrictEqual((await save({ registration: false })).status, 200); // changes nothing
+        assert.deepStrictEqual(JSON.parse((await redis.get(SETTINGS_KEY))!), { ...DEFAULT_SETTINGS, languages: ['CPP'], registration: false });
+
+        const logs = await AuditLogs.find().sort({ at: 1 }).lean();
+        assert.deepStrictEqual(logs.map(({ action, before, after }) => [action, before, after]), [
+            ['settings.languages', { languages }, { languages: ['CPP'] }],
+            ['settings.save', { registration: true }, { registration: false }]
+        ]);
+
+        await new Promise(resolve => setTimeout(resolve, 3100)); // settings are read again every 3 seconds
+        assert.strictEqual((await call('GET', '/api/v1/settings')).data.registration, false);
+        const refused = await call('POST', '/register', { body: { email: 'bob@example.com', username: 'bob', password: PASSWORD } });
+        assert.strictEqual(refused.status, 503);
+        await save({});
+        await new Promise(resolve => setTimeout(resolve, 3100));
+    });
+
+    await t.test('services add to the audit log, and admins read and export it', async () => {
+        const boss = await logInWithCode(await signUp('boss', ['super-admin']));
+        const entry = { actorId: boss.id, action: 'problem.save', target: 'problem:1', after: { title: '=1+1', note: 'a "quoted", text' } };
+        const add = (headers: Record<string, string>, payload: object = entry) => app.inject({ method: 'POST', url: '/internal/audit-logs', payload, headers });
+        assert.strictEqual((await add({})).statusCode, 401);
+        assert.strictEqual((await add(await serviceTokenHeader(process.env.INTERNAL_API_KEY!, 'problem'))).statusCode, 401, 'a token for another service');
+        const header = await serviceTokenHeader(process.env.INTERNAL_API_KEY!, 'auth');
+        for(let i = 0; i < 3; i++) assert.strictEqual((await add(header)).statusCode, 201);
+        await add(header, { ...entry, action: 'user.x', after: '=cmd()' });
+
+        const read = (query: string) => call('GET', `/api/v1/admin/audit-logs?${query}`, { token: boss.token });
+        const { data, body } = await read('action=problem&limit=2&page=2');
+        assert.deepStrictEqual([data.length, data[0].actorName, body.pagination.total], [1, 'boss', 3]);
+        assert.strictEqual((await read(`from=${encodeURIComponent('2999-01-01T00:00:00Z')}`)).data.length, 0);
+        assert.strictEqual((await read('from=yesterday')).status, 400);
+
+        const csv = (await app.inject({ url: '/api/v1/admin/audit-logs/export', headers: { authorization: `Bearer ${boss.token}` } })).body;
+        const lines = csv.trimEnd().split('\r\n');
+        assert.strictEqual(lines.length, 1 + 4 + 1, 'the export is recorded too');
+        assert.match(csv, /"'=cmd\(\)"/, 'spreadsheets must not run it');
+        for(const method of ['PUT', 'DELETE'] as const) {
+            assert.strictEqual((await call(method, `/api/v1/admin/audit-logs/${data[0].id}`, { token: boss.token })).status, 404);
+        }
     });
 
     await t.test('everyone can look up a username, but sees little', async () => {

@@ -2,7 +2,8 @@ import { assignRolesSchema, type PublicUser, setStatusSchema } from 'codedex-sha
 import { checkPermissions, ForbiddenError, NotFoundError, parseBody } from 'codedex-shared/server';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { AuditLogs, Users } from '../models';
+import { recordAction } from '../audit';
+import { isSuspended, Users } from '../models';
 import { ok, requireUser } from '../plugins';
 import { permissionsOfRoles } from '../roles';
 import { endAllSessions, renewAccessTokens } from '../sessions';
@@ -25,13 +26,13 @@ export default async function userRoutes(fastify: FastifyInstance) {
     /** What everyone can see of a user. Suspended users look as if they didn't exist. */
     fastify.get<{ Params: { username: string } }>('/by-name/:username', async request => {
         const { username } = request.params;
-        const user = await Users.findOne({ usernameKey: username.toLowerCase(), status: 'active' });
-        if(!user) throw new NotFoundError('User', username);
+        const user = await Users.findOne({ usernameKey: username.toLowerCase() });
+        if(!user || isSuspended(user)) throw new NotFoundError('User', username);
         return ok({ id: user.id, username: user.username, createdAt: user.createdAt.toISOString() } satisfies PublicUser);
     });
 
     const record = (request: FastifyRequest<Params>, action: string, before: unknown, after: unknown) =>
-        AuditLogs.create({ actorId: request.user!.id, action, target: `user:${request.params.id}`, before, after, ip: request.ip });
+        recordAction({ actorId: request.user!.id, action, target: `user:${request.params.id}`, before, after, ip: request.ip });
 
     fastify.put<Params>('/:id/roles', { preHandler: requireUser }, async request => {
         checkPermissions(request.user!, 'role:assign');
@@ -46,11 +47,23 @@ export default async function userRoutes(fastify: FastifyInstance) {
 
     fastify.put<Params>('/:id/status', { preHandler: requireUser }, async request => {
         checkPermissions(request.user!, 'user:suspend');
-        const { status } = parseBody(setStatusSchema, request.body);
+        const { status, reason, until } = parseBody(setStatusSchema, request.body);
         const target = await findTarget(request);
-        await record(request, 'user.status', target.status, status);
-        await Users.updateOne({ _id: target._id }, { status });
+        const suspension = status === 'suspended' ? { reason, ...(until && { until }) } : undefined;
+        const describe = (state: string, details?: object | null) => ({ status: state, ...details });
+        await record(request, status === 'suspended' ? 'user.suspend' : 'user.activate',
+            describe(isSuspended(target) ? 'suspended' : 'active', target.toObject().suspension), describe(status, suspension));
+        await Users.updateOne({ _id: target._id }, suspension ? { status, suspension } : { status, $unset: { suspension: 1 } });
         if(status === 'suspended') await endAllSessions(target._id);
         return ok({ id: target.id, status });
+    });
+
+    /** Logs the user out everywhere. They can log in again. */
+    fastify.delete<Params>('/:id/sessions', { preHandler: requireUser }, async request => {
+        checkPermissions(request.user!, 'user:suspend');
+        const target = await findTarget(request);
+        await record(request, 'user.log-out', undefined, undefined);
+        await endAllSessions(target._id);
+        return ok({ id: target.id });
     });
 }
