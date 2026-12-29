@@ -21,7 +21,7 @@
     "@fastify/cookie": "^11.1.6",
     "@fastify/cors": "^11.4.3",
     "@node-rs/argon2": "^2.2.2",
-    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.7.0/codedex-shared-1.7.0.tgz",
+    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.8.0/codedex-shared-1.8.0.tgz",
     "dotenv": "^18.0.10",
     "fastify": "^5.12.10",
     "fastify-plugin": "^6.0.1",
