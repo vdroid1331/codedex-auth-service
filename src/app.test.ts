@@ -119,7 +119,7 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
 
         const login = await logIn('ann@example.com');
         assert.strictEqual(login.status, 200);
-        assert.deepStrictEqual(login.data.user.permissions, ['submission:create', 'submission:read:own']);
+        assert.deepStrictEqual(login.data.user.permissions, ['submission:create', 'submission:read:own', 'ai:use']);
         const cookie = login.setCookies[0] as any;
         assert.deepStrictEqual([cookie.httpOnly, cookie.sameSite, cookie.path], [true, 'Lax', '/api/v1/auth']);
         assert.strictEqual((await call('GET', '/me', { token: login.data.accessToken })).data.username, 'Ann');
@@ -297,7 +297,7 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
     await t.test('roles from before get new permissions once', async () => {
         await Roles.collection.updateOne({ _id: 'admin' as never }, { $set: { permissions: ['audit:read'] }, $unset: { revision: 1 } });
         await addMissingRoles();
-        assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read', 'contest:manage', 'premium:use']);
+        assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read', 'contest:manage', 'premium:use', 'ai:use']);
         await Roles.updateOne({ _id: 'admin' }, { permissions: ['audit:read'] });
         await addMissingRoles();
         assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read']);
