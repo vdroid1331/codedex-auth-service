@@ -30,7 +30,7 @@ async function main([command, ...args]: string[]) {
         const [role = 'user', name = role] = args;
         if(!isRole(role)) throw new Error(`Roles are: ${ROLES.join(', ')}`);
         // Not a real account: the other services only look at the token
-        console.log(await signAccessToken({ userId: `check-${name}`, sessionId: 'check', version: 1, permissions: await permissionsOfRoles([role]) }));
+        console.log(await signAccessToken({ userId: `check-${name}`, username: `check-${name}`, sessionId: 'check', version: 1, permissions: await permissionsOfRoles([role]) }));
     } else {
         throw new Error('Usage: roles <email> <role>... | check-token [<role> [<name>]]');
     }

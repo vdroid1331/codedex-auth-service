@@ -30,7 +30,7 @@ async function issue(user: User, sessionId: Types.ObjectId): Promise<Login> {
 
     const described = await describeUser(user);
     const accessToken = await signAccessToken({
-        userId: user.id, sessionId: String(sessionId), version: user.tokenVersion, permissions: described.permissions
+        userId: user.id, username: user.username, sessionId: String(sessionId), version: user.tokenVersion, permissions: described.permissions
     });
     return { refreshToken, answer: { accessToken, expiresIn: ACCESS_TOKEN.seconds, user: described } };
 }

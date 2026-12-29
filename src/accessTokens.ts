@@ -44,9 +44,9 @@ export function signingKey(): Promise<SigningKey> {
     return loaded;
 }
 
-export async function signAccessToken(claims: { userId: string, sessionId: string, version: number, permissions: string[] }) {
+export async function signAccessToken(claims: { userId: string, username: string, sessionId: string, version: number, permissions: string[] }) {
     const { kid, privateKey } = await signingKey();
-    return new SignJWT({ sid: claims.sessionId, ver: claims.version, permissions: claims.permissions })
+    return new SignJWT({ sid: claims.sessionId, ver: claims.version, name: claims.username, permissions: claims.permissions })
         .setProtectedHeader({ alg: ACCESS_TOKEN.algorithm, kid })
         .setSubject(claims.userId)
         .setIssuer(ACCESS_TOKEN.issuer)
