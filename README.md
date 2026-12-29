@@ -50,7 +50,7 @@ All below `/api/v1/auth`:
 | `DELETE /api/v1/users/:id/sessions` | `user:suspend` | Logs a user out everywhere |
 | `PUT /api/v1/users/:id/roles` | `role:assign` | Changes roles |
 | `GET /api/v1/admin/audit-logs`, `/audit-logs/export` | `audit:read` | The audit log, in pages or as CSV |
-| `PUT /api/v1/admin/settings` | `settings:manage` | Announcement, maintenance, and whether people can sign up, submit and run code |
+| `PUT /api/v1/admin/settings` | `settings:manage` | Announcement, maintenance, and whether people can sign up, submit, run code and ask the AI |
 | `PUT /api/v1/admin/languages` | `queue:manage` | Turns languages on and off |
 
 Nobody can change themselves, or someone who may do more than they. `GET /api/v1/settings` is for everyone. The other services read the settings from Redis.

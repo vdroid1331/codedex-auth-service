@@ -2,7 +2,7 @@ import type { CurrentUser, Permission, Role } from 'codedex-shared/contracts';
 
 import { Roles, type User } from './models';
 
-const user: Permission[] = ['submission:create', 'submission:read:own'];
+const user: Permission[] = ['submission:create', 'submission:read:own', 'ai:use'];
 const setter: Permission[] = [...user, 'problem:create', 'problem:update:own'];
 const moderator: Permission[] = [...user, 'submission:read:any', 'discussion:moderate', 'user:suspend'];
 const admin: Permission[] = [
@@ -22,7 +22,8 @@ export const DEFAULT_ROLES: Record<Role, { permissions: Permission[], needsTwoFa
 /** Permissions that came later, for databases from before. Each is added once, so it can be taken away again. */
 const ADDED_PERMISSIONS: { roles: Role[], permission: Permission }[] = [
     { roles: ['admin', 'super-admin'], permission: 'contest:manage' },
-    { roles: ['admin', 'super-admin'], permission: 'premium:use' }
+    { roles: ['admin', 'super-admin'], permission: 'premium:use' },
+    { roles: ['user', 'setter', 'moderator', 'admin', 'super-admin'], permission: 'ai:use' }
 ];
 
 export async function addMissingRoles() {
