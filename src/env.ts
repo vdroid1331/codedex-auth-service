@@ -24,7 +24,11 @@ const env = loadEnv({
     GOOGLE_CLIENT_ID: envTypes.text().optional(),
     GOOGLE_CLIENT_SECRET: envTypes.text().optional(),
     GITHUB_CLIENT_ID: envTypes.text().optional(),
-    GITHUB_CLIENT_SECRET: envTypes.text().optional()
+    GITHUB_CLIENT_SECRET: envTypes.text().optional(),
+    /** Where this service reaches the payment provider. Without these three, premium can't be bought */
+    PAYMENT_URL: envTypes.url().optional(),
+    PAYMENT_KEY: envTypes.text().optional(),
+    PAYMENT_WEBHOOK_SECRET: envTypes.text().optional()
 });
 
 export default env;

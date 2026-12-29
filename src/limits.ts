@@ -13,7 +13,8 @@ const LIMITS = {
     'two-factor': { max: 10, seconds: 15 * MINUTE },
     'email-ip': { max: 20, seconds: 60 * MINUTE },
     /** To one address, whether or not it has an account */
-    'email-address': { max: 5, seconds: 60 * MINUTE }
+    'email-address': { max: 5, seconds: 60 * MINUTE },
+    'checkout-user': { max: 20, seconds: 60 * MINUTE }
 };
 type LimitName = keyof typeof LIMITS;
 
