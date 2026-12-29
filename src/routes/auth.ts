@@ -1,24 +1,17 @@
 import { forgotPasswordSchema, loginSchema, OAUTH_PROVIDERS, type OAuthProvider, registerSchema, resetPasswordSchema, twoFactorCodeSchema, type TwoFactorChallenge, verifyEmailSchema, verifyTwoFactorSchema } from 'codedex-shared/contracts';
-import { ForbiddenError, NotFoundError, parseBody, UnauthorizedError } from 'codedex-shared/server';
+import { ClosedError, ForbiddenError, NotFoundError, parseBody, UnauthorizedError } from 'codedex-shared/server';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { z } from 'zod';
 
 import { finishLogin, finishTwoFactorLogin, forgotPassword, login, register, resetPassword, verifyEmail } from '../accounts';
 import env from '../env';
 import { countAttempt } from '../limits';
 import logger from '../logger';
-import { Sessions, Users } from '../models';
+import { isSuspended, Sessions, Users } from '../models';
 import { finishOAuth, type Provider, startOAuth, STATE_SECONDS } from '../oauth';
-import { ok, requireUser } from '../plugins';
+import { ok, pageSchema, requireUser } from '../plugins';
 import { describeUser } from '../roles';
 import { endSession, endSessionOf, listSessions, type Login, REFRESH_SECONDS, refreshSession } from '../sessions';
 import { confirmTwoFactor, disableTwoFactor, prepareTwoFactor } from '../twoFactor';
-
-/** ?page= and ?limit= of a list */
-const pageSchema = z.object({
-    page: z.coerce.number().int().min(1).max(1000000).default(1),
-    limit: z.coerce.number().int().min(1).max(100).default(20)
-});
 
 const REFRESH_COOKIE = 'codedex_refresh';
 const OAUTH_COOKIE = 'codedex_oauth';
@@ -41,8 +34,8 @@ async function requireOwnOrigin(request: FastifyRequest) {
 }
 
 async function currentUser(request: FastifyRequest) {
-    const user = await Users.findOne({ _id: request.user!.id, status: 'active' });
-    if(!user) throw new UnauthorizedError('Please log in again');
+    const user = await Users.findById(request.user!.id);
+    if(!user || isSuspended(user)) throw new UnauthorizedError('Please log in again');
     return user;
 }
 
@@ -167,6 +160,7 @@ export default async function authRoutes(fastify: FastifyInstance, { providers }
             return toLogin({ done: '1', next });
         } catch(error) {
             if(error instanceof ForbiddenError) return toLogin({ error: 'suspended' });
+            if(error instanceof ClosedError) return toLogin({ error: 'closed' });
             logger.error({ err: error, provider: name }, 'login with a provider failed');
             return toLogin({ error: 'failed' });
         }

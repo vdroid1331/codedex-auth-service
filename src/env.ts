@@ -10,6 +10,8 @@ const env = loadEnv({
     REDIS_PORT: envTypes.port(6379),
     /** Encrypts signing keys and two-factor secrets in the database. If it is lost, so are they. */
     AUTH_SECRET: envTypes.text().min(32),
+    /** Other services write to the audit log with it */
+    INTERNAL_API_KEY: envTypes.internalKey(),
     /** Where the browser opens the app */
     APP_URL: envTypes.url().default('http://localhost:5173'),
     /** Where the browser reaches this service. Google and GitHub send users back here */

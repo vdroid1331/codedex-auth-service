@@ -5,7 +5,7 @@ import { Types } from 'mongoose';
 import { signAccessToken } from './accessTokens';
 import { hashToken, randomToken } from './crypto';
 import logger from './logger';
-import { RefreshTokens, Sessions, type User, Users } from './models';
+import { isSuspended, RefreshTokens, Sessions, type User, Users } from './models';
 import redis from './redis';
 import { describeUser } from './roles';
 
@@ -57,8 +57,8 @@ export async function refreshSession(refreshToken: string | undefined): Promise<
     }
 
     const session = await Sessions.findOne({ _id: token.sessionId, revokedAt: null });
-    const user = session && await Users.findOne({ _id: session.userId, status: 'active' });
-    if(!user) throw new UnauthorizedError(LOG_IN_AGAIN);
+    const user = session && await Users.findById(session.userId);
+    if(!user || isSuspended(user)) throw new UnauthorizedError(LOG_IN_AGAIN);
     return issue(user, session._id);
 }
 

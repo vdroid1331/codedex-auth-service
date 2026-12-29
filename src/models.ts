@@ -9,6 +9,8 @@ const userSchema = new Schema({
     passwordHash: String,
     roles: { type: [String], default: ['user'] },
     status: { type: String, enum: ['active', 'suspended'], default: 'active' },
+    /** Of a suspended user. Without `until`, it doesn't end by itself. Check it with isSuspended */
+    suspension: { type: new Schema({ reason: String, until: Date }, { _id: false }) },
     /** There are no accounts with an unverified email: see registrations in accounts.ts */
     emailVerifiedAt: { type: Date, required: true },
     /** Goes up to make all access tokens from before invalid */
@@ -28,6 +30,9 @@ const userSchema = new Schema({
 
 export type User = HydratedDocument<InferSchemaType<typeof userSchema>>;
 export const Users = model('User', userSchema);
+
+export const isSuspended = ({ status, suspension }: Pick<User, 'status' | 'suspension'>) =>
+    status === 'suspended' && !(suspension?.until && suspension.until <= new Date());
 
 /** One login on one device. */
 const sessionSchema = new Schema({
@@ -85,7 +90,13 @@ const auditLogSchema = new Schema({
     ip: String,
     at: { type: Date, default: Date.now, index: true }
 });
+auditLogSchema.index({ actorId: 1, at: -1 });
+auditLogSchema.index({ target: 1, at: -1 });
 export const AuditLogs = model('AuditLog', auditLogSchema);
+
+/** One document. Only what an admin has changed: the rest has defaults. */
+const settingsSchema = new Schema({ _id: { type: String, required: true }, values: { type: Schema.Types.Mixed, default: {} } }, { timestamps: true });
+export const Settings = model('Settings', settingsSchema);
 
 const signingKeySchema = new Schema({
     _id: { type: String, required: true },
