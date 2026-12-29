@@ -4,6 +4,7 @@ import { signingKey } from './accessTokens';
 import createApp from './app';
 import env from './env';
 import logger from './logger';
+import { startNotificationWorker } from './notificationWorker';
 import { addMissingRoles } from './roles';
 import { shareSettings } from './settings';
 
@@ -15,6 +16,7 @@ async function start() {
     const app = await createApp();
     // Every interface: in a container, localhost can't be reached from outside
     await app.listen({ port: env.PORT, host: '0.0.0.0' });
+    startNotificationWorker();
     logger.info(`Listening on port ${env.PORT}`);
 }
 

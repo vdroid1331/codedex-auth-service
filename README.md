@@ -1,6 +1,6 @@
 # CodeDex auth service
 
-Accounts, logins, roles and permissions (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accounts, logins, roles, permissions and notifications (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 ## Run it
 
@@ -56,6 +56,23 @@ All below `/api/v1/auth`:
 Nobody can change themselves, or someone who may do more than they. `GET /api/v1/settings` is for everyone. The other services read the settings from Redis.
 
 **Audit log:** every change is written to it before it happens, with who, what, before and after. If that fails, nothing is changed. Other services send their entries to `POST /internal/audit-logs`, which the gateway doesn't expose. No route changes or deletes entries.
+
+## Notifications
+
+Other services add jobs to `NotificationQueue`. Each has the facts, the users and the key of the event. This service saves a notification for every user who wants it, publishes it on `notification:new` for the socket service, and sends emails.
+
+All below `/api/v1/notifications`, and only for the user's own:
+
+| Route | What it does |
+|---|---|
+| `GET /` | In pages, newest first. With `unread=true`, only those |
+| `GET /unread-count` | How many are unread |
+| `PUT /:id/read`, `PUT /read` | Marks one or all as read |
+| `GET`, `PUT /settings` | For each topic, whether to be told in the app and by email. Emails are off at first, and what moderators do is always shown in the app |
+
+- **Once:** user and key are a unique index, so a job that runs again after a crash tells nobody twice. Only if it crashes right after sending an email can that one arrive again.
+- **Few emails:** about the same post, there is one email a day until the user has looked.
+- Notifications are deleted after 90 days. Suspended users get none.
 
 ## Roles
 
