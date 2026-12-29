@@ -7,4 +7,7 @@ process.env.REDIS_PORT = process.env.TEST_REDIS_PORT ?? '1';
 process.env.APP_URL = 'http://app.test';
 process.env.AUTH_URL = 'http://app.test';
 
+// Not from a .env file
+process.env.PAYMENT_KEY = '';
+
 export const hasDatabases = Boolean(process.env.TEST_DB_URL && process.env.TEST_REDIS_PORT);

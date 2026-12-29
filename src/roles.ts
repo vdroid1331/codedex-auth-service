@@ -7,7 +7,7 @@ const setter: Permission[] = [...user, 'problem:create', 'problem:update:own'];
 const moderator: Permission[] = [...user, 'submission:read:any', 'discussion:moderate', 'user:suspend'];
 const admin: Permission[] = [
     ...new Set([...setter, ...moderator]),
-    'problem:publish', 'problem:update:any', 'problem:archive', 'submission:rejudge', 'queue:manage', 'audit:read', 'contest:manage'
+    'problem:publish', 'problem:update:any', 'problem:archive', 'submission:rejudge', 'queue:manage', 'audit:read', 'contest:manage', 'premium:use'
 ];
 
 /** What the database starts with. After that, the database counts. */
@@ -21,7 +21,8 @@ export const DEFAULT_ROLES: Record<Role, { permissions: Permission[], needsTwoFa
 
 /** Permissions that came later, for databases from before. Each is added once, so it can be taken away again. */
 const ADDED_PERMISSIONS: { roles: Role[], permission: Permission }[] = [
-    { roles: ['admin', 'super-admin'], permission: 'contest:manage' }
+    { roles: ['admin', 'super-admin'], permission: 'contest:manage' },
+    { roles: ['admin', 'super-admin'], permission: 'premium:use' }
 ];
 
 export async function addMissingRoles() {
@@ -48,14 +49,16 @@ export async function describeUser(user: User): Promise<CurrentUser> {
     const usable = roles.filter(role => twoFactor || !role.needsTwoFactor);
     // Someone with only admin roles can still use the site before setting up two-factor login
     const base = usable.length ? [] : await permissionsOfRoles(['user']);
+    const hasPremium = Boolean(user.premiumUntil && user.premiumUntil > new Date());
     return {
         id: user.id,
         email: user.email,
         username: user.username,
         roles: user.roles,
-        permissions: [...new Set([...base, ...usable.flatMap(role => role.permissions)])],
+        permissions: [...new Set([...base, ...usable.flatMap(role => role.permissions), ...(hasPremium ? ['premium:use'] : [])])],
         twoFactor,
         needsTwoFactor: usable.length < roles.length,
-        hasPassword: Boolean(user.passwordHash)
+        hasPassword: Boolean(user.passwordHash),
+        ...(hasPremium && { premiumUntil: user.premiumUntil!.toISOString() })
     };
 }

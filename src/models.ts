@@ -1,3 +1,4 @@
+import { ORDER_STATUSES } from 'codedex-shared/contracts';
 import { type HydratedDocument, type InferSchemaType, model, Schema } from 'mongoose';
 
 const userSchema = new Schema({
@@ -27,7 +28,9 @@ const userSchema = new Schema({
         }, { _id: false })
     },
     /** Only what the user has changed: see settingsOf in notifications.ts */
-    notifications: Schema.Types.Mixed
+    notifications: Schema.Types.Mixed,
+    /** Follows from the paid orders: see billing.ts */
+    premiumUntil: Date
 }, { timestamps: true });
 
 export type User = HydratedDocument<InferSchemaType<typeof userSchema>>;
@@ -35,6 +38,22 @@ export const Users = model('User', userSchema);
 
 export const isSuspended = ({ status, suspension }: Pick<User, 'status' | 'suspension'>) =>
     status === 'suspended' && !(suspension?.until && suspension.until <= new Date());
+
+/** What someone has bought, or tried to buy. */
+const orderSchema = new Schema({
+    userId: { type: Schema.Types.ObjectId, required: true },
+    plan: { type: String, required: true },
+    months: { type: Number, required: true },
+    amount: { type: Number, required: true },
+    currency: { type: String, required: true },
+    provider: { type: String, required: true },
+    /** The id that the provider gave it */
+    paymentId: String,
+    status: { type: String, enum: ORDER_STATUSES, default: 'open', required: true },
+    paidAt: Date
+}, { timestamps: true });
+orderSchema.index({ userId: 1, _id: -1 });
+export const Orders = model('Order', orderSchema);
 
 /** One login on one device. */
 const sessionSchema = new Schema({

@@ -297,7 +297,7 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
     await t.test('roles from before get new permissions once', async () => {
         await Roles.collection.updateOne({ _id: 'admin' as never }, { $set: { permissions: ['audit:read'] }, $unset: { revision: 1 } });
         await addMissingRoles();
-        assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read', 'contest:manage']);
+        assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read', 'contest:manage', 'premium:use']);
         await Roles.updateOne({ _id: 'admin' }, { permissions: ['audit:read'] });
         await addMissingRoles();
         assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read']);

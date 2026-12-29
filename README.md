@@ -1,6 +1,6 @@
 # CodeDex auth service
 
-Accounts, logins, roles, permissions and notifications (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accounts, logins, roles, permissions, notifications and premium (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 ## Run it
 
@@ -73,6 +73,25 @@ All below `/api/v1/notifications`, and only for the user's own:
 - **Once:** user and key are a unique index, so a job that runs again after a crash tells nobody twice. Only if it crashes right after sending an email can that one arrive again.
 - **Few emails:** about the same post, there is one email a day until the user has looked.
 - Notifications are deleted after 90 days. Suspended users get none.
+
+## Premium
+
+Users pay in advance for a month or a year, and it doesn't renew by itself. While it lasts, their access token has the permission `premium:use`. Admins have it anyway.
+
+All below `/api/v1/billing`:
+
+| Route | What it does |
+|---|---|
+| `GET /` | For everyone: the plans, and whether they can be bought |
+| `POST /checkout` | Makes an order for a `plan` and answers with the page where the user pays |
+| `GET /orders`, `/orders/:id` | The user's orders, in pages |
+| `POST /webhooks/:provider` | News from the payment provider |
+
+- **Only the webhook counts.** Coming back from the payment page proves nothing. A webhook needs a valid signature that is at most 5 minutes old, and the amount of the order.
+- **News can come twice, or in the wrong order.** So the end of premium is always computed from all paid orders. A refund takes away what its order gave.
+- **The provider can be replaced.** `src/payments.ts` has the interface `PaymentProvider`, with two functions: one starts a payment, the other checks and reads a webhook. For now there is only `mockPayments`, which talks to the test provider in codedex-infra: no money moves. Razorpay or another one would be a second one of these.
+
+Without `PAYMENT_KEY` and `PAYMENT_WEBHOOK_SECRET`, nothing can be bought, and everything else works.
 
 ## Roles
 
