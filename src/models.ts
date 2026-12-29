@@ -77,7 +77,9 @@ const roleSchema = new Schema({
     _id: { type: String, required: true },
     permissions: { type: [String], required: true },
     /** Its permissions only count for users with two-factor login */
-    needsTwoFactor: { type: Boolean, default: false }
+    needsTwoFactor: { type: Boolean, default: false },
+    /** Which of ADDED_PERMISSIONS it has got */
+    revision: { type: Number, default: 0 }
 });
 export const Roles = model('Role', roleSchema);
 

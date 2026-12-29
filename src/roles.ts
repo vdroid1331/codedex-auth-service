@@ -7,7 +7,7 @@ const setter: Permission[] = [...user, 'problem:create', 'problem:update:own'];
 const moderator: Permission[] = [...user, 'submission:read:any', 'discussion:moderate', 'user:suspend'];
 const admin: Permission[] = [
     ...new Set([...setter, ...moderator]),
-    'problem:publish', 'problem:update:any', 'problem:archive', 'submission:rejudge', 'queue:manage', 'audit:read'
+    'problem:publish', 'problem:update:any', 'problem:archive', 'submission:rejudge', 'queue:manage', 'audit:read', 'contest:manage'
 ];
 
 /** What the database starts with. After that, the database counts. */
@@ -19,10 +19,21 @@ export const DEFAULT_ROLES: Record<Role, { permissions: Permission[], needsTwoFa
     'super-admin': { permissions: [...admin, 'role:assign', 'settings:manage'], needsTwoFactor: true }
 };
 
+/** Permissions that came later, for databases from before. Each is added once, so it can be taken away again. */
+const ADDED_PERMISSIONS: { roles: Role[], permission: Permission }[] = [
+    { roles: ['admin', 'super-admin'], permission: 'contest:manage' }
+];
+
 export async function addMissingRoles() {
     await Roles.bulkWrite(Object.entries(DEFAULT_ROLES).map(([name, role]) => ({
-        updateOne: { filter: { _id: name }, update: { $setOnInsert: role }, upsert: true }
+        updateOne: { filter: { _id: name }, update: { $setOnInsert: { ...role, revision: ADDED_PERMISSIONS.length } }, upsert: true }
     })));
+    for(const [index, { roles, permission }] of ADDED_PERMISSIONS.entries()) {
+        // Roles from before have no revision
+        const isOlder = { $or: [{ revision: { $exists: false } }, { revision: { $lte: index } }] };
+        await Roles.updateMany({ _id: { $in: roles }, ...isOlder }, { $addToSet: { permissions: permission } });
+        await Roles.updateMany(isOlder, { revision: index + 1 });
+    }
 }
 
 /** Everything these roles allow, whether or not two-factor login is on. */

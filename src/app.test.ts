@@ -13,7 +13,7 @@ import mongoose from 'mongoose';
 import { signingKey } from './accessTokens';
 import createApp from './app';
 import { mail } from './mail';
-import { AuditLogs, RefreshTokens, Users } from './models';
+import { AuditLogs, RefreshTokens, Roles, Users } from './models';
 import redis from './redis';
 import { addMissingRoles, DEFAULT_ROLES } from './roles';
 import { startSession } from './sessions';
@@ -291,6 +291,16 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
         const { data } = await logIn(email);
         assert.deepStrictEqual([data.user.needsTwoFactor, data.user.permissions], [true, DEFAULT_ROLES.user.permissions]);
         assert.ok((await logInWithCode(email)).user.permissions.includes('problem:publish'));
+    });
+
+    await t.test('roles from before get new permissions once', async () => {
+        await Roles.collection.updateOne({ _id: 'admin' as never }, { $set: { permissions: ['audit:read'] }, $unset: { revision: 1 } });
+        await addMissingRoles();
+        assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read', 'contest:manage']);
+        await Roles.updateOne({ _id: 'admin' }, { permissions: ['audit:read'] });
+        await addMissingRoles();
+        assert.deepStrictEqual((await Roles.findById('admin').orFail()).permissions, ['audit:read']);
+        await Roles.updateOne({ _id: 'admin' }, { permissions: DEFAULT_ROLES.admin.permissions });
     });
 
     await t.test('every role against the endpoints for users', async () => {
