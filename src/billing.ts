@@ -4,7 +4,7 @@ import { type HydratedDocument, type InferSchemaType, Types } from 'mongoose';
 
 import env from './env';
 import logger from './logger';
-import { Orders, Users } from './models';
+import { CoinEntries, Orders, Users } from './models';
 import type { PaymentEvent, PaymentProvider } from './payments';
 import { renewAccessTokens } from './sessions';
 
@@ -73,14 +73,17 @@ export async function applyPayment(provider: PaymentProvider, { orderId, status,
     await updatePremium(order.userId);
 }
 
-async function updatePremium(userId: Types.ObjectId) {
+/** Can run again at any time. */
+export async function updatePremium(userId: Types.ObjectId) {
     const user = await Users.findById(userId).orFail();
     let saved = user.premiumUntil?.getTime();
     let hasChanged = false;
     // Until nothing is different, in case another payment arrives at the same time
     for(;;) {
-        const paid = await Orders.find({ userId, status: 'paid' }).lean();
-        const end = premiumEnd(paid.map(({ paidAt, months }) => ({ paidAt: paidAt!, months })));
+        const [paid, withCoins] = await Promise.all([
+            Orders.find({ userId, status: 'paid' }).lean(), CoinEntries.find({ userId, 'reason.kind': 'premium-month' }).lean()
+        ]);
+        const end = premiumEnd([...paid.map(({ paidAt, months }) => ({ paidAt: paidAt!, months })), ...withCoins.map(({ at }) => ({ paidAt: at, months: 1 }))]);
         if(end?.getTime() === saved) break;
         await Users.updateOne({ _id: userId }, end ? { premiumUntil: end } : { $unset: { premiumUntil: 1 } });
         saved = end?.getTime();

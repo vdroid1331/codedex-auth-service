@@ -3,6 +3,7 @@ import { parseBody, requireServiceToken } from 'codedex-shared/server';
 import type { FastifyInstance } from 'fastify';
 
 import { recordAction } from '../audit';
+import { listFilledDays } from '../coins';
 import env from '../env';
 import { ok } from '../plugins';
 
@@ -16,4 +17,7 @@ export default async function internalRoutes(fastify: FastifyInstance) {
         await recordAction(parseBody(auditEntrySchema, request.body));
         return reply.status(201).send(ok({}));
     });
+
+    /** For the streaks of the submission service. */
+    fastify.get<{ Params: { id: string } }>('/users/:id/filled-days', async request => ok(await listFilledDays(request.params.id)));
 }

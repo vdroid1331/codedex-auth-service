@@ -1,17 +1,11 @@
 import { type Billing, checkoutSchema, PLANS } from 'codedex-shared/contracts';
 import { ConflictError, NotFoundError, parseBody } from 'codedex-shared/server';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 
 import { applyPayment, getOrder, listOrders, startCheckout } from '../billing';
 import { countAttempt } from '../limits';
 import type { PaymentProvider } from '../payments';
-import { ok, pageSchema, requireUser } from '../plugins';
-
-async function requireAccount(request: FastifyRequest) {
-    await requireUser(request);
-    // The tokens of check scripts have no account
-    if(!/^[0-9a-f]{24}$/.test(request.user!.id)) throw new NotFoundError('User', request.user!.id);
-}
+import { ok, pageSchema, requireAccount } from '../plugins';
 
 export default async function billingRoutes(fastify: FastifyInstance, { payments }: { payments?: PaymentProvider }) {
     fastify.get('/', async () => ok({ isOpen: Boolean(payments), isTest: payments?.isTest ?? false, plans: PLANS } satisfies Billing));
