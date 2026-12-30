@@ -1,5 +1,5 @@
 import { REQUEST_ID_HEADER } from 'codedex-shared/contracts';
-import { type AuthUser, checkHealth, toErrorResponse, withRequestId } from 'codedex-shared/server';
+import { type AuthUser, checkHealth, NotFoundError, toErrorResponse, withRequestId } from 'codedex-shared/server';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import fastifyPlugin from 'fastify-plugin';
 import mongoose from 'mongoose';
@@ -23,6 +23,12 @@ export const pageSchema = z.object({
 
 export async function requireUser(request: FastifyRequest) {
     request.user = await authenticate(request.headers.authorization);
+}
+
+/** For what belongs to an account. The tokens of check scripts have none. */
+export async function requireAccount(request: FastifyRequest) {
+    await requireUser(request);
+    if(!/^[0-9a-f]{24}$/.test(request.user!.id)) throw new NotFoundError('User', request.user!.id);
 }
 
 /** Request ids, logging, errors and /health, as in the other services. */

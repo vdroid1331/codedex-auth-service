@@ -11,6 +11,7 @@ import plugins, { ok } from './plugins';
 import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
 import billingRoutes from './routes/billing';
+import coinRoutes from './routes/coins';
 import internalRoutes from './routes/internal';
 import notificationRoutes from './routes/notifications';
 import userRoutes from './routes/users';
@@ -31,6 +32,7 @@ export default async function createApp({ providers = configuredProviders, payme
     await fastify.register(userRoutes, { prefix: '/api/v1/users' });
     await fastify.register(notificationRoutes, { prefix: '/api/v1/notifications' });
     await fastify.register(billingRoutes, { prefix: '/api/v1/billing', payments });
+    await fastify.register(coinRoutes, { prefix: '/api/v1/coins' });
     await fastify.register(adminRoutes, { prefix: '/api/v1/admin' });
     await fastify.register(internalRoutes, { prefix: '/internal' });
     /** For every visitor: announcements, and what is turned off. */

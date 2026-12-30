@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 import { signingKey } from './accessTokens';
 import createApp from './app';
+import { startCoinWorker } from './coinWorker';
 import env from './env';
 import logger from './logger';
 import { startNotificationWorker } from './notificationWorker';
@@ -17,6 +18,7 @@ async function start() {
     // Every interface: in a container, localhost can't be reached from outside
     await app.listen({ port: env.PORT, host: '0.0.0.0' });
     startNotificationWorker();
+    startCoinWorker();
     logger.info(`Listening on port ${env.PORT}`);
 }
 

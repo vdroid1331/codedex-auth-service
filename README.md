@@ -1,6 +1,6 @@
 # CodeDex auth service
 
-Accounts, logins, roles, permissions, notifications and premium (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Accounts, logins, roles, permissions, notifications, premium and coins (Fastify, TypeScript, MongoDB, Redis). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 ## Run it
 
@@ -92,6 +92,24 @@ All below `/api/v1/billing`:
 - **The provider can be replaced.** `src/payments.ts` has the interface `PaymentProvider`, with two functions: one starts a payment, the other checks and reads a webhook. For now there is only `mockPayments`, which talks to the test provider in codedex-infra: no money moves. Razorpay or another one would be a second one of these.
 
 Without `PAYMENT_KEY` and `PAYMENT_WEBHOOK_SECRET`, nothing can be bought, and everything else works.
+
+## Coins
+
+Users earn coins by practicing, and swap them for things in the store. They can't be bought, sent or paid out. The rewards and prices are in `coins.ts` of codedex-shared.
+
+All below `/api/v1/coins`, and only for the user's own:
+
+| Route | What it does |
+|---|---|
+| `GET /` | The balance, and how far the user is with this month's rewards |
+| `GET /entries` | What was earned and spent, in pages |
+| `POST /visits` | Counts today's visit. 30 days in a row give more |
+| `POST /purchases` | A month of premium, or a missed day for the streak |
+
+- **From other services:** the submission service reports solved daily problems and rated contests through `CoinQueue`, and asks `GET /internal/users/:id/filled-days` for streaks.
+- **Once:** each entry has a key, such as `daily:2026-12-30`. User and key are a unique index, so a job that runs again gives nothing twice.
+- **Never below zero:** the balance is the sum of all entries, and purchases have a number that is unique, too. Of two at the same time, one fails and looks at the balance again. This needs no transactions.
+- **Premium** for coins counts like a paid month, from when it was bought.
 
 ## Roles
 

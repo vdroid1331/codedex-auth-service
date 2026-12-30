@@ -29,7 +29,7 @@ const userSchema = new Schema({
     },
     /** Only what the user has changed: see settingsOf in notifications.ts */
     notifications: Schema.Types.Mixed,
-    /** Follows from the paid orders: see billing.ts */
+    /** Follows from the paid orders and what was bought with coins: see billing.ts */
     premiumUntil: Date
 }, { timestamps: true });
 
@@ -54,6 +54,22 @@ const orderSchema = new Schema({
 }, { timestamps: true });
 orderSchema.index({ userId: 1, _id: -1 });
 export const Orders = model('Order', orderSchema);
+
+/** Coins that a user earned or spent. The balance is the sum, so one insert is all it takes. */
+const coinEntrySchema = new Schema({
+    userId: { type: Schema.Types.ObjectId, required: true },
+    /** Of the reason, so that nothing counts twice */
+    key: { type: String, required: true },
+    amount: { type: Number, required: true },
+    reason: { type: Schema.Types.Mixed, required: true },
+    /** 1 for the first thing a user bought, and so on. Of two at the same time, only one can have it */
+    purchase: Number,
+    at: { type: Date, required: true }
+});
+coinEntrySchema.index({ userId: 1, key: 1 }, { unique: true });
+coinEntrySchema.index({ userId: 1, purchase: 1 }, { unique: true, partialFilterExpression: { purchase: { $exists: true } } });
+coinEntrySchema.index({ userId: 1, at: -1, _id: -1 });
+export const CoinEntries = model('CoinEntry', coinEntrySchema);
 
 /** One login on one device. */
 const sessionSchema = new Schema({
