@@ -1,5 +1,5 @@
 import {
-    type BuyItem, type CoinEntry, type CoinReason, coinsFor, MAX_FILLED_DAYS, MISSED_DAYS_BACK, VISITS_IN_A_ROW, type Wallet
+    type BuyItem, type CoinEntry, type CoinReason, coinsFor, MAX_FILLED_DAYS, MISSED_DAYS_BACK, startOfDay, toDay, VISITS_IN_A_ROW, type Wallet
 } from 'codedex-shared/contracts';
 import { BadRequestError, ConflictError } from 'codedex-shared/server';
 import { Types } from 'mongoose';
@@ -9,8 +9,7 @@ import { CoinEntries, duplicateField, Users } from './models';
 
 const DAY_MS = 24 * 3600 * 1000;
 const isId = (id: string) => /^[0-9a-f]{24}$/.test(id);
-const toDay = (date: Date | number) => new Date(date).toISOString().slice(0, 10);
-const addDays = (day: string, days: number) => toDay(Date.parse(day) + days * DAY_MS);
+const addDays = (day: string, days: number) => toDay(startOfDay(day).getTime() + days * DAY_MS);
 
 /** Coins for the same key count once. */
 function keyOf(reason: Exclude<CoinReason, { kind: 'premium-month' }>) {
@@ -75,7 +74,7 @@ async function readTotals(userId: string) {
     return { balance: totals?.balance ?? 0, purchases: totals?.purchases ?? 0 };
 }
 
-const startOfMonth = (now: Date) => new Date(`${toDay(now).slice(0, 7)}-01`);
+const startOfMonth = (now: Date) => startOfDay(`${toDay(now).slice(0, 7)}-01`);
 const countFills = (userId: string, now: Date) => CoinEntries.countDocuments({ userId, 'reason.kind': 'missed-day', at: { $gte: startOfMonth(now) } });
 
 export async function getWallet(userId: string, now = new Date()): Promise<Wallet> {
@@ -135,9 +134,8 @@ export async function buy(userId: string, wanted: BuyItem, now = new Date()) {
     if(reason.kind === 'premium-month') await updatePremium(new Types.ObjectId(userId));
 }
 
-/** Where the user is, it can be a day earlier or later than in UTC. */
 function checkMissedDay(day: string, now: Date) {
     const today = toDay(now);
-    if(day > today) throw new BadRequestError('This day is not over yet');
-    if(day < addDays(today, -MISSED_DAYS_BACK - 1)) throw new BadRequestError(`Only the last ${MISSED_DAYS_BACK} days can be filled in`);
+    if(day >= today) throw new BadRequestError('This day is not over yet');
+    if(day < addDays(today, -MISSED_DAYS_BACK)) throw new BadRequestError(`Only the last ${MISSED_DAYS_BACK} days can be filled in`);
 }

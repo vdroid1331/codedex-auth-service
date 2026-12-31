@@ -369,7 +369,7 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
         const suspend = (until: string) => call('PUT', `/api/v1/users/${id}/status`, { token: boss.token, body: { status: 'suspended', reason: 'Spam', until } });
         assert.strictEqual((await suspend(new Date(0).toISOString())).status, 400);
         assert.strictEqual((await suspend('2999-01-02T03:04:00Z')).status, 200);
-        assert.strictEqual((await logIn(email)).body.message, 'This account is suspended until 2999-01-02 03:04 UTC. Reason: Spam');
+        assert.strictEqual((await logIn(email)).body.message, 'This account is suspended until 2999-01-02 08:34 IST. Reason: Spam');
         const list = (query: string) => call('GET', `/api/v1/admin/users?${query}`, { token: boss.token });
         assert.deepStrictEqual((await list('status=suspended')).data[0].suspension, { reason: 'Spam', until: '2999-01-02T03:04:00.000Z' });
 

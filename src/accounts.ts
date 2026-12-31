@@ -1,4 +1,4 @@
-import type { TwoFactorChallenge } from 'codedex-shared/contracts';
+import { toTimeText, type TwoFactorChallenge } from 'codedex-shared/contracts';
 import { BadRequestError, checkOpen, ConflictError, ForbiddenError, UnauthorizedError } from 'codedex-shared/server';
 
 import { hashPassword, isPassword } from './crypto';
@@ -66,7 +66,7 @@ function refuseSuspended(user: User) {
     if(!isSuspended(user)) return;
     const { reason, until } = user.suspension ?? {};
     throw new ForbiddenError([
-        `This account is suspended${until ? ` until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}.`,
+        `This account is suspended${until ? ` until ${toTimeText(until)}` : ''}.`,
         reason && `Reason: ${reason}`
     ].filter(Boolean).join(' '));
 }
