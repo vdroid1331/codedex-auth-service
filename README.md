@@ -107,6 +107,7 @@ All below `/api/v1/coins`, and only for the user's own:
 | `POST /purchases` | A month of premium, or a missed day for the streak |
 
 - **From other services:** the submission service reports solved daily problems and rated contests through `CoinQueue`, and asks `GET /internal/users/:id/filled-days` for streaks.
+- **Days** begin at midnight in India (IST) for everyone, like those of the daily problem and of streaks.
 - **Once:** each entry has a key, such as `daily:2026-12-30`. User and key are a unique index, so a job that runs again gives nothing twice.
 - **Never below zero:** the balance is the sum of all entries, and purchases have a number that is unique, too. Of two at the same time, one fails and looks at the balance again. This needs no transactions.
 - **Premium** for coins counts like a paid month, from when it was bought.

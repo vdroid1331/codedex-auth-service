@@ -61,6 +61,21 @@ test('coins', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }, 
         assert.strictEqual((await getWallet(userId, on('2026-02-02'))).visitsInRow, 1, 'a day is missing');
     });
 
+    await t.test('days begin at midnight in India', async () => {
+        await visit(userId, new Date('2026-01-31T18:29:59Z'));
+        const before = await getWallet(userId, new Date('2026-01-31T18:29:59Z'));
+        const after = await getWallet(userId, new Date('2026-01-31T18:30:00Z'));
+        assert.deepStrictEqual([before.hasVisitedToday, after.hasVisitedToday, after.visitsInRow], [true, false, 1]);
+        await visit(userId, new Date('2026-01-31T18:30:00Z'));
+        assert.strictEqual(await balance(), 2);
+
+        // Days that were filled in count for the month in India, too
+        await give(1000);
+        await buy(userId, { item: 'missed-day', date: '2026-01-20' }, new Date('2026-01-31T18:29:59Z'));
+        assert.strictEqual((await getWallet(userId, new Date('2026-01-31T18:29:59Z'))).fillsLeft, 2);
+        assert.strictEqual((await getWallet(userId, new Date('2026-01-31T18:30:00Z'))).fillsLeft, 3);
+    });
+
     await t.test('daily problems count once, and a full month gives more', async () => {
         for(let day = 1; day <= 28; day++) {
             if(day === 28) assert.strictEqual(await balance(), 270);
@@ -103,8 +118,7 @@ test('coins', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }, 
         await give(1000);
         const now = on('2026-03-20');
         const fill = (date: string) => buy(userId, { item: 'missed-day', date }, now);
-        await assert.rejects(fill('2026-03-21'), { statusCode: 400 });
-        await assert.rejects(fill('2026-02-01'), { statusCode: 400 });
+        for(const day of ['2026-03-21', '2026-03-20', '2026-02-17']) await assert.rejects(fill(day), { statusCode: 400 });
         await fill('2026-03-10');
         await assert.rejects(fill('2026-03-10'), /already/);
         const answers = await Promise.allSettled(['2026-03-11', '2026-03-12', '2026-03-13', '2026-03-14'].map(fill));
