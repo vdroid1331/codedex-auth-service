@@ -46,6 +46,8 @@ test('the API', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_PORT' }
 
     before(async () => {
         await mongoose.connect(process.env.ATLAS_DB_URL!);
+        // Each test empties it, and other files are tested at the same time
+        await redis.select(1);
         await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
         const url = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
         app = await createApp({ providers: { google: {
