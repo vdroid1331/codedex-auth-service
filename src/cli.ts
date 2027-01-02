@@ -2,6 +2,7 @@
 //   npm run cli -- roles <email> <role> [<role>...]   for example: roles me@example.com super-admin
 //   npm run cli -- check-token [<role> [<name>]]      an access token for the check scripts, for 15 minutes
 import { ROLES, type Role } from 'codedex-shared/contracts';
+import { hideSecrets } from 'codedex-shared/server';
 import mongoose from 'mongoose';
 
 import { signAccessToken } from './accessTokens';
@@ -38,7 +39,7 @@ async function main([command, ...args]: string[]) {
 
 main(process.argv.slice(2))
     .catch(error => {
-        console.error(error.message);
+        console.error(hideSecrets(error.message)); // it can have the address of the database in it
         process.exitCode = 1;
     })
     .finally(() => Promise.all([mongoose.disconnect(), redis.quit()]));
